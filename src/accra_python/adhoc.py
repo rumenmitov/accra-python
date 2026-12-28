@@ -17,6 +17,7 @@ from accra_language import (
 
 from . import utils
 from .import_names import IMPORT_NAMES
+from .notebooks import RUNTIME_PACKAGES, notebooks, static_source
 from .sources import MAX_SOURCE_BYTES
 
 _ADHOC_PACKAGES: Mapping[str, str] = {
@@ -401,6 +402,26 @@ class Adhoc(Manifest):
             by_name.setdefault(
                 utils.canonical_name(package), Dependency(name=package, version="")
             )
+
+        project = Path(self.spec.config.cwd or ".")
+        for _, cells in notebooks(project):
+            for package in RUNTIME_PACKAGES:
+                by_name.setdefault(package, Dependency(name=package, version=""))
+            for cell in cells:
+                source = (
+                    cell if utils.safe_parse(cell) is not None else static_source(cell)
+                )
+                try:
+                    modules = Adhoc._get_imported_modules(source)
+                except SyntaxError:
+                    continue
+                for module in modules:
+                    if not Adhoc._is_local_repo_module(project, module, []):
+                        if package := Adhoc._resolve_package(module):
+                            by_name.setdefault(
+                                utils.canonical_name(package),
+                                Dependency(name=package, version=""),
+                            )
 
         return set(by_name.values())
 

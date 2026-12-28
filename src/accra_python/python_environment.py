@@ -23,6 +23,12 @@ from accra_language import (
 
 from . import utils
 from .import_names import INSTALL_TO_IMPORT
+from .notebooks import (
+    SUFFIX,
+    code_cells,
+    entry_point as notebook_entry_point,
+    notebooks,
+)
 from .sources import is_main_file, python_sources
 
 # Directories that never hold the project's own entry points.
@@ -643,13 +649,16 @@ class PythonEnvironment:
     # -- running ---------------------------------------------------------
 
     def entry_point_for(self, path: Path):
-        """A file inside a package runs as a module (`python -m pkg.run`, from
-        the project directory), any other file as a script."""
+        """Run a notebook through Jupyter, a package file as a module, or a script."""
         project = self._project()
         path = Path(path)
         if not path.is_absolute():
             path = project / path
         python = self._python()
+        if path.suffix.casefold() == SUFFIX:
+            if code_cells(path):
+                return notebook_entry_point(python, path)
+            return AccraRunError(message=f"Not an executable Python 3 notebook: {path}")
         module = module_name(path, project)
         if module and (path.parent / "__init__.py").exists():
             return EntryPoint(
@@ -660,12 +669,11 @@ class PythonEnvironment:
         )
 
     def entry_points(self) -> set | AccraError:
-        """The files ACCRa runs as the project's entry points: those that take
-        input (a main guard, argparse, sys.argv or input()), apart from
-        packaging and test helpers and tests/docs directories
-        (`sources.is_main_file`). Each is run as `entry_point_for` says (a
-        module inside a package)."""
-        entries = set()
+        """Return executable notebooks and scripts selected by `is_main_file`."""
+        entries = {
+            notebook_entry_point(self._python(), path)
+            for path, _ in notebooks(self._project())
+        }
         for path, content, imports in python_sources(self._project()):
             if is_main_file(path, content, imports):
                 entry = self.entry_point_for(path)
@@ -699,8 +707,7 @@ def module_name(path: Path, project: Path) -> str | None:
 
 
 def is_python_project(project: Path) -> bool:
-    """Read-only check for Python code: a Python manifest, or a `.py`
-    file outside environments and caches."""
+    """Read-only check for a manifest, Python source, or a Python notebook."""
     manifests = ("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt")
     if any((project / name).is_file() for name in manifests):
         return True
@@ -713,4 +720,4 @@ def is_python_project(project: Path) -> bool:
                 return True
     except OSError:
         return False
-    return False
+    return next(notebooks(project), None) is not None
