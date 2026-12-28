@@ -21,7 +21,8 @@ requires = ["uv_build>=0.12.17,<0.13.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-accra-language = { git = "https://github.com/rumenmitov/accra-language" }
+
+accra-language = { git = "https://github.com/rumenmitov/accra-language", rev = "5dbd2e10477943e8979488db6f76ea40be863cad" }
 
 [dependency-groups]
 dev = [
